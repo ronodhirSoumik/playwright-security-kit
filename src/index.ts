@@ -1,0 +1,31 @@
+export { withSecurityAudit, securityAuditProject, shouldBypassAudit } from './config/wrapper.js';
+export { SecurityAuditConfigError, validateAndResolveOptions } from './config/schema.js';
+export { AuditReporter } from './reporter/audit-reporter.js';
+export type {
+  AuditCoverage,
+  AuditEnvironment,
+  AuditExecutionContext,
+  AuditFinding,
+  AuditReport,
+  AuditRuntimeConfig,
+  AuditSeverity,
+  AuditSeveritySummary,
+  CapturedExchange,
+  Confidence,
+  ConsoleMessageRecord,
+  FormConstraint,
+  NormalizedTraceMode,
+  ReportFormat,
+  ResolvedSecurityAuditOptions,
+  RoleDefinition,
+  RuleCoverageSummary,
+  RulesOptions,
+  SecurityAuditOptions,
+  SerializedRoutePattern,
+  SkipReason,
+  SkippedEndpointRecord,
+  TeardownConflictPolicy,
+  TestAttribution,
+  VerificationRule,
+  WiringMode,
+} from './types.js';
