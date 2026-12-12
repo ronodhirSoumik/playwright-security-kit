@@ -11,10 +11,21 @@ import type {
 import {
   AUDIT_PROJECT_NAME,
   AUDIT_REPORT_ATTACHMENT_NAME,
+  CONFIDENCE_ORDER,
+  SEVERITY_ORDER,
   getDefaultOptions,
 } from '../config/defaults.js';
-import type { AuditReport, AuditRuntimeConfig, NormalizedTraceMode } from '../types.js';
+import type {
+  AuditFinding,
+  AuditReport,
+  AuditRuntimeConfig,
+  AuditSeverity,
+  Confidence,
+  NormalizedTraceMode,
+} from '../types.js';
+import { formatHtmlReport } from './formatters/html.js';
 import { formatJsonReport } from './formatters/json.js';
+import { formatSarifReport } from './formatters/sarif.js';
 
 interface RecordedTraceAttachment {
   projectName: string;
@@ -63,6 +74,21 @@ function getProjectNameForTest(test: TestCase): string {
 export interface ReporterConstructorOptions extends Partial<AuditRuntimeConfig> {
   /** Directory containing `playwright.config.*`, injected by Playwright's runner. */
   configDir?: string;
+}
+
+function meetsGatingThreshold(
+  finding: AuditFinding,
+  failOnSeverity: AuditSeverity | 'none',
+  minConfidence: Confidence,
+): boolean {
+  if (failOnSeverity === 'none') {
+    return false;
+  }
+  const sevIdx = SEVERITY_ORDER.indexOf(finding.severity);
+  const thresholdIdx = SEVERITY_ORDER.indexOf(failOnSeverity);
+  const confIdx = CONFIDENCE_ORDER.indexOf(finding.confidence);
+  const minConfIdx = CONFIDENCE_ORDER.indexOf(minConfidence);
+  return sevIdx <= thresholdIdx && confIdx <= minConfIdx;
 }
 
 /**
@@ -154,8 +180,33 @@ export class AuditReporter implements Reporter {
       fs.mkdirSync(outDir, { recursive: true });
 
       if (options.formats.includes('json')) {
-        const jsonPath = path.join(outDir, 'report.json');
-        fs.writeFileSync(jsonPath, formatJsonReport(this.report), 'utf8');
+        fs.writeFileSync(path.join(outDir, 'report.json'), formatJsonReport(this.report), 'utf8');
+      }
+      if (options.formats.includes('sarif')) {
+        fs.writeFileSync(
+          path.join(outDir, 'report.sarif'),
+          formatSarifReport(this.report, {
+            baseDir,
+            ...(this.fullConfig?.configFile !== undefined
+              ? { configFile: this.fullConfig.configFile }
+              : {}),
+          }),
+          'utf8',
+        );
+      }
+      if (options.formats.includes('html')) {
+        fs.writeFileSync(path.join(outDir, 'index.html'), formatHtmlReport(this.report), 'utf8');
+      }
+
+      const gatedFindings = this.report.findings.filter((f) =>
+        meetsGatingThreshold(f, options.failOnSeverity, options.minConfidence),
+      );
+      if (gatedFindings.length > 0) {
+        console.error(
+          `[playwright-security-kit] Gating failed: ${gatedFindings.length} finding(s) met ` +
+            `failOnSeverity="${options.failOnSeverity}" and minConfidence="${options.minConfidence}".`,
+        );
+        return Promise.resolve({ status: 'failed' });
       }
     }
 

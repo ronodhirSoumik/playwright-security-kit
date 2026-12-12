@@ -13,6 +13,7 @@ import type {
   SkippedEndpointRecord,
   VerificationRule,
 } from '../types.js';
+import { isOriginInPassiveScope } from './safety-guard.js';
 
 export type RouteMatcher = (targetPathOrUrl: string) => boolean;
 
@@ -95,6 +96,14 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
         method: exchange.method,
         endpoint: `${exchange.origin}${exchange.canonicalPath}`,
         reason: 'excluded',
+      });
+      continue;
+    }
+    if (!isOriginInPassiveScope(exchange.origin, input.options, input.baseURL)) {
+      skippedEndpoints.push({
+        method: exchange.method,
+        endpoint: `${exchange.origin}${exchange.canonicalPath}`,
+        reason: 'third-party',
       });
       continue;
     }

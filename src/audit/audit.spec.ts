@@ -2,8 +2,11 @@ import { test } from '@playwright/test';
 import { normalizeAndDeduplicateExchanges } from '../capture/normalizer.js';
 import { TraceCaptureSource } from '../capture/trace-source.js';
 import { AUDIT_PROJECT_NAME, AUDIT_REPORT_ATTACHMENT_NAME } from '../config/defaults.js';
+import { passiveCookiesRule } from '../engine/rules/passive-cookies.js';
+import { passiveHeadersRule } from '../engine/rules/passive-headers.js';
+import { passiveLeakageRule } from '../engine/rules/passive-leakage.js';
 import { runAudit } from '../engine/runner.js';
-import type { AuditRuntimeConfig, CapturedExchange } from '../types.js';
+import type { AuditRuntimeConfig, CapturedExchange, VerificationRule } from '../types.js';
 
 function readRuntimeConfig(metadata: unknown): AuditRuntimeConfig {
   if (typeof metadata !== 'object' || metadata === null || !('runtimeConfig' in metadata)) {
@@ -38,6 +41,17 @@ test('security audit teardown', async ({}, testInfo) => {
     rawExchanges.push(exchange);
   }
 
+  const enabledRules: VerificationRule[] = [];
+  if (runtimeConfig.options.rules.passiveHeaders) {
+    enabledRules.push(passiveHeadersRule);
+  }
+  if (runtimeConfig.options.rules.passiveCookies) {
+    enabledRules.push(passiveCookiesRule);
+  }
+  if (runtimeConfig.options.rules.passiveLeakage) {
+    enabledRules.push(passiveLeakageRule);
+  }
+
   const normalized = normalizeAndDeduplicateExchanges(rawExchanges);
   const report = await runAudit({
     exchanges: normalized.exchanges,
@@ -46,7 +60,7 @@ test('security audit teardown', async ({}, testInfo) => {
     endpointsSeen: normalized.endpointsSeen,
     traceArchivesProcessed: traceSource.archivesProcessed,
     options: runtimeConfig.options,
-    rules: [],
+    rules: enabledRules,
     ...(baseURL !== undefined ? { baseURL } : {}),
   });
 
