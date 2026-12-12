@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+test-results/
+test-results-*/
+playwright-report/
+blob-report/
+playwright-security-report/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+spikes/s3-sarif/sarif-schema-2.1.0.json
+spikes/**/package-lock.json

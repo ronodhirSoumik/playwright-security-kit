@@ -1,0 +1,8 @@
+{
+  "name": "s1-trace-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  }
+}
