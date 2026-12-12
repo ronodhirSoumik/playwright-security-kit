@@ -1,6 +1,8 @@
 import picomatch from 'picomatch';
 import { PACKAGE_VERSION } from '../config/defaults.js';
 import type {
+  ActiveBrowserChecker,
+  ActiveHttpClient,
   AuditCoverage,
   AuditExecutionContext,
   AuditFinding,
@@ -10,6 +12,7 @@ import type {
   ResolvedSecurityAuditOptions,
   RuleCoverageSummary,
   SerializedRoutePattern,
+  SkipReason,
   SkippedEndpointRecord,
   VerificationRule,
 } from '../types.js';
@@ -58,6 +61,8 @@ export interface RunAuditInput {
   rules: readonly VerificationRule[];
   baseURL?: string;
   warnings?: string[];
+  httpClient?: ActiveHttpClient;
+  browserChecker?: ActiveBrowserChecker;
 }
 
 function summarizeSeverities(findings: readonly AuditFinding[]): AuditSeveritySummary {
@@ -85,27 +90,43 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
   const ctx: AuditExecutionContext = {
     options: input.options,
     ...(input.baseURL !== undefined ? { baseURL: input.baseURL } : {}),
+    ...(input.httpClient !== undefined ? { httpClient: input.httpClient } : {}),
+    ...(input.browserChecker !== undefined ? { browserChecker: input.browserChecker } : {}),
   };
 
+  const isMutationAllowed = compileRouteMatchers(input.options.mutationRoutes);
   const skippedEndpoints: SkippedEndpointRecord[] = [];
+  const seenSkipped = new Set<string>();
+  const addSkipped = (method: string, endpoint: string, reason: SkipReason) => {
+    const key = `${method}|${endpoint}|${reason}`;
+    if (!seenSkipped.has(key)) {
+      seenSkipped.add(key);
+      skippedEndpoints.push({ method, endpoint, reason });
+    }
+  };
+
   const eligibleExchanges: CapturedExchange[] = [];
 
   for (const exchange of input.exchanges) {
+    const endpoint = `${exchange.origin}${exchange.canonicalPath}`;
     if (isExcluded(exchange.url) || isExcluded(exchange.canonicalPath)) {
-      skippedEndpoints.push({
-        method: exchange.method,
-        endpoint: `${exchange.origin}${exchange.canonicalPath}`,
-        reason: 'excluded',
-      });
+      addSkipped(exchange.method, endpoint, 'excluded');
       continue;
     }
     if (!isOriginInPassiveScope(exchange.origin, input.options, input.baseURL)) {
-      skippedEndpoints.push({
-        method: exchange.method,
-        endpoint: `${exchange.origin}${exchange.canonicalPath}`,
-        reason: 'third-party',
-      });
+      addSkipped(exchange.method, endpoint, 'third-party');
       continue;
+    }
+    if (
+      exchange.method !== 'GET' &&
+      exchange.method !== 'HEAD' &&
+      !isMutationAllowed(exchange.canonicalPath) &&
+      !isMutationAllowed(exchange.url)
+    ) {
+      addSkipped(exchange.method, endpoint, 'mutating');
+    }
+    if (exchange.isPublic && input.options.rules.authBoundary) {
+      addSkipped(exchange.method, endpoint, 'public');
     }
     eligibleExchanges.push(exchange);
   }
@@ -124,6 +145,11 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
       }
       verifiedCount++;
       const ruleFindings = await rule.execute(exchange, ctx);
+      for (const f of ruleFindings) {
+        if (f.ruleId === 'PSA-AUTH-INCONCLUSIVE') {
+          addSkipped(f.method, f.endpoint, 'inconclusive');
+        }
+      }
       findings.push(...ruleFindings);
     }
 

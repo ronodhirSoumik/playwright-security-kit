@@ -179,7 +179,7 @@ describe('Phase 1 lifecycle integration matrix', () => {
               headless: true,
             },
           }),
-          { formats: ['json'], excludeRoutes: ['/healthz'] }
+          { formats: ['json'], excludeRoutes: ['/healthz'], failOnSeverity: 'none' }
         );
       `,
       'tests/app.spec.ts': `

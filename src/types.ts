@@ -353,11 +353,54 @@ export interface AuditFinding {
 }
 
 /**
+ * HTTP response returned by {@link ActiveHttpClient}.
+ */
+export interface ActiveHttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+/**
+ * Guarded HTTP client for active read-only verification rules.
+ */
+export interface ActiveHttpClient {
+  request(
+    method: string,
+    url: string,
+    headers?: Record<string, string>,
+  ): Promise<ActiveHttpResponse>;
+}
+
+/**
+ * Result of navigating a headless browser page with a canary payload.
+ */
+export interface BrowserCanaryResult {
+  rawHtmlUnencoded: boolean;
+  domElementInjected: boolean;
+  domTextContainsToken: boolean;
+  statusCode: number;
+}
+
+/**
+ * Guarded headless browser helper for active encoding checks.
+ */
+export interface ActiveBrowserChecker {
+  checkCanaryReflection(
+    url: string,
+    canaryToken: string,
+    canaryPayload: string,
+  ): Promise<BrowserCanaryResult>;
+}
+
+/**
  * Execution context passed to verification rules.
  */
 export interface AuditExecutionContext {
   options: ResolvedSecurityAuditOptions;
   baseURL?: string;
+  httpClient?: ActiveHttpClient;
+  browserChecker?: ActiveBrowserChecker;
 }
 
 /**

@@ -81,6 +81,7 @@ describe('runAudit', () => {
     expect(report.summary.total).toBe(0);
     expect(report.coverage.skippedEndpoints).toEqual([
       { method: 'GET', endpoint: 'http://localhost:3000/healthz', reason: 'excluded' },
+      { method: 'GET', endpoint: 'http://localhost:3000/api/items', reason: 'public' },
     ]);
     expect(report.coverage.traceArchivesProcessed).toBe(2);
     expect(report.coverage.rawExchangesCaptured).toBe(5);
