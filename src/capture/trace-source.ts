@@ -4,7 +4,12 @@ import path from 'node:path';
 import readline from 'node:readline';
 import yauzl from 'yauzl';
 import { DEFAULT_MAX_BODY_BYTES, SUPPORTED_TRACE_VERSIONS } from '../config/defaults.js';
-import type { CapturedExchange, ConsoleMessageRecord, TestAttribution } from '../types.js';
+import type {
+  CapturedExchange,
+  ConsoleMessageRecord,
+  FormConstraint,
+  TestAttribution,
+} from '../types.js';
 import { computeAuthFingerprint, normalizeHeaders, normalizeRoutePath } from './normalizer.js';
 import type { CaptureCollectContext, CaptureSource } from './source.interface.js';
 
@@ -62,7 +67,83 @@ interface ParsedTraceContext {
   title: string | undefined;
   testFile: string | undefined;
   consoleMessages: ConsoleMessageRecord[];
+  forms: FormConstraint[];
   snapshots: Array<NonNullable<ResourceSnapshotEvent['snapshot']>>;
+}
+
+function collectFormFieldsFromAst(node: unknown, fields: FormConstraint['fields']): void {
+  if (!Array.isArray(node) || node.length === 0) return;
+  const tag = typeof node[0] === 'string' ? node[0].toUpperCase() : '';
+  const attrs =
+    node.length > 1 && typeof node[1] === 'object' && node[1] !== null && !Array.isArray(node[1])
+      ? (node[1] as Record<string, unknown>)
+      : {};
+
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    const name = typeof attrs.name === 'string' ? attrs.name.trim() : '';
+    if (name) {
+      const maxLenRaw = attrs.maxlength;
+      const parsedMaxLen =
+        typeof maxLenRaw === 'number'
+          ? maxLenRaw
+          : typeof maxLenRaw === 'string'
+            ? Number.parseInt(maxLenRaw, 10)
+            : Number.NaN;
+      fields.push({
+        name,
+        type: typeof attrs.type === 'string' ? attrs.type.toLowerCase() : tag.toLowerCase(),
+        required: 'required' in attrs && attrs.required !== false,
+        disabled: 'disabled' in attrs && attrs.disabled !== false,
+        readOnly: 'readonly' in attrs && attrs.readonly !== false,
+        ...(typeof attrs.min === 'string' ? { min: attrs.min } : {}),
+        ...(typeof attrs.max === 'string' ? { max: attrs.max } : {}),
+        ...(Number.isFinite(parsedMaxLen) && parsedMaxLen > 0 ? { maxLength: parsedMaxLen } : {}),
+      });
+    }
+  }
+
+  for (let i = 2; i < node.length; i++) {
+    collectFormFieldsFromAst(node[i], fields);
+  }
+}
+
+/**
+ * Extracts `<form>` elements and input constraints from a Playwright trace `frame-snapshot` HTML AST.
+ */
+export function extractFormsFromSnapshotAst(
+  node: unknown,
+  out: FormConstraint[] = [],
+): FormConstraint[] {
+  if (!Array.isArray(node) || node.length === 0) return out;
+  const tag = typeof node[0] === 'string' ? node[0].toUpperCase() : '';
+  const attrs =
+    node.length > 1 && typeof node[1] === 'object' && node[1] !== null && !Array.isArray(node[1])
+      ? (node[1] as Record<string, unknown>)
+      : {};
+
+  if (tag === 'FORM') {
+    const fields: FormConstraint['fields'] = [];
+    for (let i = 2; i < node.length; i++) {
+      collectFormFieldsFromAst(node[i], fields);
+    }
+    if (fields.length > 0) {
+      out.push({
+        action: typeof attrs.action === 'string' ? attrs.action : '',
+        method: typeof attrs.method === 'string' ? attrs.method.toUpperCase() : 'GET',
+        fields,
+      });
+    }
+    return out;
+  }
+
+  for (let i = 2; i < node.length; i++) {
+    extractFormsFromAst(node[i], out);
+  }
+  return out;
+}
+
+function extractFormsFromAst(node: unknown, out: FormConstraint[]): void {
+  extractFormsFromSnapshotAst(node, out);
 }
 
 function openZip(zipPath: string): Promise<yauzl.ZipFile> {
@@ -292,8 +373,10 @@ export class TraceCaptureSource implements CaptureSource {
         title: undefined,
         testFile: undefined,
         consoleMessages: [],
+        forms: [],
         snapshots: [],
       };
+      const seenFormKeys = new Set<string>();
 
       for (const entry of stacksEntries) {
         const text = await readEntryLimited(zipfile, entry, maxBodyBytes);
@@ -324,6 +407,20 @@ export class TraceCaptureSource implements CaptureSource {
               level: typeof obj.messageType === 'string' ? obj.messageType : 'log',
               text: typeof obj.text === 'string' ? obj.text : '',
             });
+          } else if (
+            obj.type === 'frame-snapshot' &&
+            typeof obj.snapshot === 'object' &&
+            obj.snapshot !== null
+          ) {
+            const snap = obj.snapshot as { html?: unknown };
+            const extracted = extractFormsFromSnapshotAst(snap.html);
+            for (const form of extracted) {
+              const key = `${form.method}|${form.action}|${form.fields.map((f) => f.name).join(',')}`;
+              if (!seenFormKeys.has(key)) {
+                seenFormKeys.add(key);
+                ctxData.forms.push(form);
+              }
+            }
           }
         });
       }
@@ -353,6 +450,7 @@ export class TraceCaptureSource implements CaptureSource {
 
       const exchanges: CapturedExchange[] = [];
       let attachedConsole = false;
+      let attachedForms = false;
 
       for (let i = 0; i < ctxData.snapshots.length; i++) {
         const snap = ctxData.snapshots[i];
@@ -416,6 +514,10 @@ export class TraceCaptureSource implements CaptureSource {
         if (!attachedConsole && ctxData.consoleMessages.length > 0) {
           exchange.console = ctxData.consoleMessages;
           attachedConsole = true;
+        }
+        if (!attachedForms && ctxData.forms.length > 0) {
+          exchange.forms = ctxData.forms;
+          attachedForms = true;
         }
 
         exchanges.push(exchange);

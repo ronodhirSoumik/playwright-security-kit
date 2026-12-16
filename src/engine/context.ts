@@ -21,12 +21,14 @@ export function createPlaywrightHttpClient(
       method: string,
       url: string,
       headers: Record<string, string> = {},
+      reqBody?: string,
     ): Promise<ActiveHttpResponse> {
       const parsed = await guard.assertRequestAllowed(method, url);
       return guard.runBounded(async () => {
         const response = await requestContext.fetch(parsed.href, {
           method: method.toUpperCase(),
           headers,
+          ...(reqBody !== undefined ? { data: reqBody } : {}),
           maxRedirects: 0,
           timeout: guard.requestTimeoutMs,
         });

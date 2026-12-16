@@ -1,13 +1,16 @@
+import path from 'node:path';
 import { chromium, test, type Browser, type BrowserContext } from '@playwright/test';
 import { normalizeAndDeduplicateExchanges } from '../capture/normalizer.js';
 import { TraceCaptureSource } from '../capture/trace-source.js';
 import { AUDIT_PROJECT_NAME, AUDIT_REPORT_ATTACHMENT_NAME } from '../config/defaults.js';
 import { createPlaywrightBrowserChecker, createPlaywrightHttpClient } from '../engine/context.js';
 import { authBoundaryRule } from '../engine/rules/auth-boundary.js';
+import { clientIntegrityRule } from '../engine/rules/client-integrity.js';
 import { inputEncodingRule } from '../engine/rules/input-encoding.js';
 import { passiveCookiesRule } from '../engine/rules/passive-cookies.js';
 import { passiveHeadersRule } from '../engine/rules/passive-headers.js';
 import { passiveLeakageRule } from '../engine/rules/passive-leakage.js';
+import { createRbacMatrixRule } from '../engine/rules/rbac-matrix.js';
 import { runAudit } from '../engine/runner.js';
 import { SafetyGuard } from '../engine/safety-guard.js';
 import type {
@@ -72,6 +75,15 @@ test('security audit teardown', async ({ request }, testInfo) => {
   }
   if (runtimeConfig.options.rules.inputEncoding) {
     enabledRules.push(inputEncodingRule);
+  }
+  if (runtimeConfig.options.rules.rbacMatrix && runtimeConfig.options.roles.length >= 2) {
+    const configDir = testInfo.config.configFile
+      ? path.dirname(testInfo.config.configFile)
+      : process.cwd();
+    enabledRules.push(createRbacMatrixRule(runtimeConfig.options.roles, configDir));
+  }
+  if (runtimeConfig.options.rules.clientIntegrity) {
+    enabledRules.push(clientIntegrityRule);
   }
 
   const needsBrowser =

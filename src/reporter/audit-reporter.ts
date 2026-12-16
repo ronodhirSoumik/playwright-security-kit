@@ -76,7 +76,7 @@ export interface ReporterConstructorOptions extends Partial<AuditRuntimeConfig> 
   configDir?: string;
 }
 
-function meetsGatingThreshold(
+export function meetsGatingThreshold(
   finding: AuditFinding,
   failOnSeverity: AuditSeverity | 'none',
   minConfidence: Confidence,

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Zero-infrastructure security regression audit plugin for Playwright end-to-end test suites",
   "type": "module",
+  "bin": {
+    "playwright-security-kit": "./dist/cli/index.js"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
