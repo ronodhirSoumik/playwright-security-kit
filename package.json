@@ -2,6 +2,27 @@
   "name": "playwright-security-kit",
   "version": "0.1.0",
   "description": "Zero-infrastructure security regression audit plugin for Playwright end-to-end test suites",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ronodhirSoumik/playwright-security-kit.git"
+  },
+  "homepage": "https://github.com/ronodhirSoumik/playwright-security-kit#readme",
+  "bugs": {
+    "url": "https://github.com/ronodhirSoumik/playwright-security-kit/issues"
+  },
+  "keywords": [
+    "playwright",
+    "security",
+    "dast",
+    "sarif",
+    "rbac",
+    "audit"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "type": "module",
   "bin": {
     "playwright-security-kit": "./dist/cli/index.js"
