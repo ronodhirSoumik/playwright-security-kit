@@ -1,8 +1,0 @@
-{
-  "name": "s3-sarif-spike",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "ajv": "^6.12.6"
-  }
-}

@@ -1,7 +1,0 @@
-{
-  "name": "s2-teardown-spike",
-  "private": true,
-  "devDependencies": {
-    "@playwright/test": "1.66.0"
-  }
-}

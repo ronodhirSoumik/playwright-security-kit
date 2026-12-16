@@ -1,8 +1,0 @@
-{
-  "name": "s4-spa-canary-spike",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "playwright": "1.66.0"
-  }
-}

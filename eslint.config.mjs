@@ -8,7 +8,6 @@ export default tseslint.config(
       'dist/**',
       'node_modules/**',
       'coverage/**',
-      'spikes/**',
       'test-results/**',
       'playwright-report/**',
       'playwright-security-report/**',
